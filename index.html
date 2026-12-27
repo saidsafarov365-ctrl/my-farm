@@ -1,4 +1,4 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="myfarm-version" content="2026.12.26.3"><title>MY FARM</title>
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="myfarm-version" content="2026.12.26.4"><title>MY FARM</title>
 <meta name="claude:search" content="MY FARM is a cozy pixel-art farming game for the browser. The player walks around a small farm with a house, barn, well and pond.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <style>:root{--ink:#3b2a20;--paper:#f1ddae;--wood:#8a5a36;--hi:#ffd45c}
@@ -858,10 +858,37 @@ VZ.act=function(a,i,n){let s=this.state;
  if(a==="fence"){let c=+i*5;if(s.money<c)return;s.money-=c;s.fs+=+i;SFX.play("coin");this.save();return this.open("shop")}
  if(a==="ani"&&!this.cells.size)return q("Сначала постройте загон из забора.");
  za.call(this,a,i,n)};
-y("ver").textContent="версия "+document.querySelector('meta[name="myfarm-version"]').content;new Phaser.Game({type:Phaser.AUTO,parent:"game",pixelArt:!0,roundPixels:!0,backgroundColor:"#24362a",scale:{mode:Phaser.Scale.RESIZE,width:"100%",height:"100%"},physics:{default:"arcade"},scene:v});})();
+y("ver").textContent="версия "+document.querySelector('meta[name="myfarm-version"]').content;/* ===== Нижняя панель ===== */
+(()=>{let icon=draw=>{let c=document.createElement("canvas");c.width=c.height=18;let x=c.getContext("2d"),r=(col,a,b,w=1,h=1)=>{x.fillStyle=col;x.fillRect(a,b,w,h)};draw(r);
+ let im=x.getImageData(0,0,18,18),p_=im.data,al=(a,b)=>a>=0&&b>=0&&a<18&&b<18&&p_[(b*18+a)*4+3]>200,out=[];
+ for(let b=0;b<18;b++)for(let a=0;a<18;a++)!al(a,b)&&(al(a-1,b)||al(a+1,b)||al(a,b-1)||al(a,b+1))&&out.push([a,b]);out.forEach(([a,b])=>r("#3b2418",a,b));return c.toDataURL()},
+handle=r=>{for(let n=0;n<10;n++){r("#8a5a36",3+n,14-n,2,2);r("#c28d5c",3+n,14-n)}},
+IC=[
+ r=>{[[5,3],[7,2],[9,2],[11,3]].forEach(([a,b])=>r("#f0bd8c",a,b,2,8));r("#f0bd8c",5,8,8,6);r("#f0bd8c",2,8,3,3);r("#f0bd8c",3,10,3,3);r("#ffd9b0",5,3,1,8);r("#c98f66",12,9,1,5);r("#c8503c",5,14,8,3)},
+ r=>{handle(r);r("#8d949b",7,2,8,3);r("#d5dce2",7,2,8,1);r("#8d949b",13,5,3,4);r("#d5dce2",13,5,1,3)},
+ r=>{r("#3f7fc0",5,6,8,9);r("#7ab8e8",5,6,2,9);r("#2b5a90",11,8,2,7);r("#2b5a90",6,3,6,1);r("#2b5a90",5,4,1,2);r("#2b5a90",12,4,1,2);r("#3f7fc0",13,8,2,2);r("#3f7fc0",14,6,2,2);r("#3f7fc0",2,8,3,2);r("#9fd6ee",15,10);r("#9fd6ee",16,13)},
+ r=>{r("#d9b678",4,7,10,9);r("#f2d99c",5,8,3,6);r("#a97f48",12,9,2,7);r("#8a5a36",5,5,8,2);r("#d9b678",6,2,6,3);r("#3f8a42",8,10,2,4);r("#86c25a",6,9,2,2);r("#86c25a",10,9,2,2)},
+ r=>{r("#8a5a36",5,2,8,1);r("#8a5a36",4,3,1,6);r("#8a5a36",13,3,1,6);r("#e0432f",5,6,3,3);r("#ffd45c",8,5,3,4);r("#6fae4c",11,6,2,3);r("#c28d5c",2,9,14,2);r("#a9744a",3,11,12,5);for(let a=4;a<15;a+=3)r("#6b452c",a,11,1,5);r("#6b452c",3,13,12,1)},
+ r=>{handle(r);r("#8d949b",8,2,5,7);r("#d5dce2",11,1,4,9);r("#fff",14,2,1,7);r("#6f777f",8,7,3,2)},
+ r=>{[3,8,13].forEach(a=>{r("#a9744a",a,4,3,12);r("#e0b070",a,4,1,12);r("#c28d5c",a+1,3)});r("#8a5a36",1,7,16,2);r("#8a5a36",1,12,16,2)}
+].map(icon),
+E9=E;E=s=>{E9(s);[...y("bar").children].forEach((b,i)=>{let n=i===3?s.inv&&s.inv["s"+s.seed]||0:i===6?s.fs||0:null,key=`${i}:${n}:${s.seed}`;if(b.dataset.k===key&&b.firstChild&&b.firstChild.tagName==="KBD")return;
+ b.dataset.k=key;b.innerHTML=`<kbd>${i+1}</kbd><img alt="" src="${IC[i]}"><span>${T[i]}</span>${n===null?"":`<em class="${n?"":"none"}">${n}</em>`}`;
+ b.title=i===3&&CR[s.seed]?"Семена: "+CR[s.seed][0]+" (Q — сменить)":T[i]})}})();
+new Phaser.Game({type:Phaser.AUTO,parent:"game",pixelArt:!0,roundPixels:!0,backgroundColor:"#24362a",scale:{mode:Phaser.Scale.RESIZE,width:"100%",height:"100%"},physics:{default:"arcade"},scene:v});})();
 </script><style>#update{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);z-index:30;width:min(340px,92vw);box-sizing:border-box;padding:12px;text-align:center;background:#fff3cf;border:3px solid #8a5a36;border-radius:10px;box-shadow:0 6px 18px #0008;font:700 14px ui-monospace,Menlo,Consolas,monospace;color:#3b2a20}
 #update[hidden]{display:none}#update button{font:inherit;margin:8px 4px 0;padding:7px 14px;border:2px solid #3b2418;border-radius:6px;background:#f1ddae;color:#3b2a20;cursor:pointer}#update #upnow{background:#9ccc62}#ver{position:absolute;right:10px;bottom:calc(8px + env(safe-area-inset-bottom));font:11px ui-monospace,Menlo,Consolas,monospace;color:#f1ddae;opacity:.75}
 @media(max-width:440px){#bar{gap:4px!important}#bar button{width:46px!important;font-size:10px!important}}
+#hud #bar{gap:4px!important;padding:6px;border-radius:14px;background:repeating-linear-gradient(90deg,#0000 0 37px,#0002 37px 39px),linear-gradient(#b07a48,#8a5a36 55%,#6b4228);border:2px solid #3b2418;box-shadow:inset 0 2px 0 #d9a56a,inset 0 -3px 0 #4a2c1a,0 6px 14px #0007;bottom:calc(6px + env(safe-area-inset-bottom));pointer-events:auto}
+#hud #bar button{position:relative;width:min(56px,calc((100vw - 48px)/7))!important;height:60px;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:2px solid #4a2c1a;border-radius:9px;background:radial-gradient(circle at 50% 30%,#fff6d8,#e4c488 80%);box-shadow:inset 0 3px 5px #6b422866;transform:none;transition:transform .12s,box-shadow .12s;cursor:pointer}
+#hud #bar button.on{background:radial-gradient(circle at 50% 30%,#fffbe0,#ffd45c 75%,#eda936);border-color:#fff3b0;box-shadow:0 0 0 2px #3b2418,0 0 12px 3px #ffd45caa;transform:translateY(-8px)}
+#bar img{width:32px;height:32px;image-rendering:pixelated;pointer-events:none}#bar button.on img{animation:bob .9s ease-in-out infinite alternate}
+@keyframes bob{to{transform:translateY(-2px) scale(1.08)}}
+#bar span{font-size:9px;line-height:1;white-space:nowrap}
+#bar kbd{position:absolute;left:3px;top:1px;font:700 8px ui-monospace,monospace;opacity:.55}
+#bar em{position:absolute;right:-3px;top:-5px;min-width:17px;padding:1px 3px;box-sizing:border-box;border-radius:9px;background:#c8503c;color:#fff;border:2px solid #3b2418;font:700 10px/11px ui-monospace,monospace;font-style:normal;text-shadow:none}#bar em.none{background:#7d7268}
+@media(pointer:coarse){#bar kbd{display:none}}
+#hud #stick,#hud #act{bottom:calc(94px + env(safe-area-inset-bottom))}#hud #msg{bottom:calc(98px + env(safe-area-inset-bottom))}
 </style>
 <div id="update" role="status" hidden>Доступна новая версия MY FARM!<div id="upnote" style="font-weight:400;margin-top:6px"></div><button id="upnow">Обновить</button><button id="uplater">Позже</button></div>
 <script>/* обновления: сравниваем свою версию с version.json на сайте */
