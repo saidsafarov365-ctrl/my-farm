@@ -1,4 +1,4 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="myfarm-version" content="2026.12.27.1"><title>MY FARM</title>
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="myfarm-version" content="2026.12.27.2"><title>MY FARM</title>
 <meta name="claude:search" content="MY FARM is a cozy pixel-art farming game for the browser. The player walks around a small farm with a house, barn, well and pond.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <style>:root{--ink:#3b2a20;--paper:#f1ddae;--wood:#8a5a36;--hi:#ffd45c}
@@ -896,7 +896,7 @@ async function push(force){if(busy||!game||game.dead)return;const c=await sessio
   else rows=await call(`/rest/v1/saves?user_id=eq.${c.uid}&updated_at=eq.${encodeURIComponent(c.stamp)}`,{method:"PATCH",token:c.access,prefer:"return=representation",body:{data}});
   if(!rows.length){unlink();pending=await cloudRow(c);notice="В облаке есть сохранение с другого устройства. Выберите, какое оставить.";q(notice)}
   else{put({...get(),linked:true,stamp:rows[0].updated_at});notice="Сохранено в облако в "+new Date().toLocaleTimeString("ru").slice(0,5);
-   c.nick&&await call("/rest/v1/leaders?on_conflict=user_id",{method:"POST",token:c.access,prefer:"resolution=merge-duplicates",body:{user_id:c.uid,nick:c.nick,level:data.level,money:Math.round(data.money),day:data.day}})}
+   c.nick&&await call("/rest/v1/leaders?on_conflict=user_id",{method:"POST",token:c.access,prefer:"resolution=merge-duplicates",body:{user_id:c.uid,nick:c.nick,level:data.level,money:Math.round(data.money),day:data.day}});c.nick&&window.SOC&&await SOC.publish(c,data)}
  }catch(e){notice="Нет связи с сервером: "+e.message}busy=false}
 async function login(register){const email=y("o-mail").value.trim(),password=y("o-pass").value,nick=y("o-nick").value.trim();
  if(!email||password.length<6)return q("Введите почту и пароль от 6 символов.");
@@ -915,9 +915,10 @@ function render(){if(!game||game.mode!=="online")return;const W=y("win"),c=get()
  W.innerHTML=`<button data-a="close">Закрыть</button><h3>Онлайн</h3>`+(!cfg?"Онлайн пока не настроен: на сайте нет файла cloud.json с адресом и ключом проекта. Игра работает как обычно.":!c?
   `<p>Аккаунт переносит ферму между устройствами.</p><input id="o-mail" type="email" placeholder="Почта" autocomplete="username"><input id="o-pass" type="password" placeholder="Пароль (от 6 символов)" autocomplete="current-password"><input id="o-nick" maxlength="16" placeholder="Имя фермера (его видят все)">${btn("in","Войти")} ${btn("up","Создать аккаунт")}`:
   `<p id="o-who"></p>`+(pending?`<div class="order"><b>В облаке:</b> ${info(pending.data)}<br><b>Здесь:</b> ${info(game.state)}<br>${btn("cloud","Загрузить из облака")} ${btn("local","Оставить здешнюю ферму")}<small style="display:block">Второй вариант заменит сохранение в облаке.</small></div>`:btn("sync","Сохранить в облако"))+` ${btn("top","Таблица лидеров")} ${btn("out","Выйти")}<div id="o-top"></div>`)+`<p id="o-note"></p>`;
- y("o-note").textContent=notice;typed.forEach(([id,v_])=>v_&&y(id)&&(y(id).value=v_));if(!c||!cfg)return;y("o-who").textContent=`${c.nick} · ${c.email}`;
+ y("o-note").textContent=notice;typed.forEach(([id,v_])=>v_&&y(id)&&(y(id).value=v_));if(!c||!cfg)return;y("o-who").textContent=`${c.nick} · ${c.email}`;{const b_=document.createElement("button");b_.dataset.a="s-open";b_.textContent="Гости, подарки и рынок";y("o-who").after(b_)}
  // чужие имена вставляются только как текст
  top10&&top10.forEach((r,i)=>{const d=document.createElement("div");d.className="row";d.textContent=`${i+1}. ${r.nick} — уровень ${r.level}, ${r.money} монет, день ${r.day}`;y("o-top").append(d)})}
+window.NET={call,session,push};
 const P_=v.prototype,create=P_.create,open=P_.open,act=P_.act,reload=P_.loadSave;
 P_.create=function(){create.call(this);game=this;config.then(async()=>{const c=await session();
  if(c&&c.linked){try{const row=await cloudRow(c);if(row&&row.updated_at!==c.stamp){pending=row;unlink();notice="Ферму меняли на другом устройстве. Выберите, что оставить.";q("Есть новое сохранение в облаке: откройте «Онлайн».")}}catch{}}render()});
@@ -935,6 +936,56 @@ P_.act=function(a,i,n){if(!a.startsWith("o-"))return act.call(this,a,i,n);
  if(a==="o-top")return board();
  if(a==="o-out"){push().then(()=>{put(null);pending=top10=null;notice="Вы вышли. Ферма осталась на этом устройстве.";render()})}}
 })();
+/* ===== Онлайн 2: гости, подарки, общий рынок ===== */
+(()=>{let tab="farms",data={},note="",visit=null,busy=false;
+const okKey=k_=>/^(c\d|p[0-3]|g[0-8]|m0)$/.test(k_),int=(v_,max)=>Math.max(1,Math.min(max,Math.floor(+v_)||1)),
+el=(tag,text,cls)=>{const e=document.createElement(tag);text!==undefined&&(e.textContent=text);cls&&(e.className=cls);return e},
+btn=(a,text,off)=>{const b_=el("button",text);b_.dataset.a=a;b_.disabled=!!off;return b_},
+row=(...parts)=>{const d=el("div",undefined,"row");parts.forEach(p_=>d.append(typeof p_==="string"?el("span",p_):p_));return d},
+api=async(path,opt)=>{const c=await NET.session();if(!c)throw new Error("Сначала войдите в аккаунт.");return NET.call("/rest/v1/"+path,{...opt,token:c.access})};
+// снимок фермы, который видят гости
+window.SOC={publish:(c,s)=>NET.call("/rest/v1/farms?on_conflict=user_id",{method:"POST",token:c.access,prefer:"resolution=merge-duplicates",body:{user_id:c.uid,snap:{level:s.level,plots:s.plots,fences:s.fences||{},animals:s.animals.map(a=>a.t),fac:Object.keys(s.fac||{}).filter(i=>s.fac[i].b<=0)}}}).catch(()=>{})};
+async function load(game){const c=await NET.session();if(!c)return;try{
+  if(tab==="farms")data.farms=await api(`farms?select=user_id,nick&user_id=neq.${c.uid}&order=updated_at.desc&limit=20`);
+  if(tab==="gifts")[data.gifts,data.farms]=await Promise.all([api(`gifts?select=*&to_user=eq.${c.uid}&limit=30`),api(`farms?select=user_id,nick&user_id=neq.${c.uid}&order=updated_at.desc&limit=50`)]);
+  if(tab==="market")[data.open,data.mine]=await Promise.all([api(`listings?select=*&buyer=is.null&seller=neq.${c.uid}&order=id.desc&limit=30`),api(`listings?select=*&seller=eq.${c.uid}`)])
+ }catch(e){note="Не получилось: "+e.message+" (выполнен ли supabase2.sql?)"}render(game)}
+// картинка чужой фермы собирается из тех же спрайтов
+function picture(game,snap){const L=int(snap.level,10),W=(40+4*(L-1))*16,H=(30+2*(L-1))*16,cv=el("canvas"),x=cv.getContext("2d"),tex=k_=>game.textures.get(k_).getSourceImage();cv.width=W;cv.height=H;x.imageSmoothingEnabled=false;
+ x.drawImage(tex("land"),0,0,W,H,0,0,W,H);const things=[],put=(k_,X,Y)=>things.push([Y,()=>{const i=tex(k_);x.drawImage(i,X-i.width/2,Y-i.height)}]);
+ put("house",160,160);put("barn",480,160);put("well",320,128);put("shop",384,192);
+ Object.entries(snap.plots||{}).slice(0,600).forEach(([key,p_])=>{if(!/^\d+,\d+$/.test(key)||!p_)return;const [a,b]=key.split(",").map(Number);x.drawImage(tex("soil"),a*16,b*16);const c_=p_.c|0;c_>=0&&c_<CR.length&&p_.c!==-1&&put(`cr${c_}_${Math.max(0,Math.min(4,Math.floor(p_.g/CR[c_][2]*4)||0))}`,a*16+8,b*16+16)});
+ const cells=[];Object.entries(snap.fences||{}).slice(0,800).forEach(([key,kind])=>{if(!/^\d+,\d+$/.test(key))return;const [a,b]=key.split(",").map(Number);cells.push([a,b]);put(kind===2?"gate":"fence",a*16+8,b*16+14)});
+ if(cells.length){const xs=cells.map(c_=>c_[0]),ys=cells.map(c_=>c_[1]),x0=Math.min(...xs),y0=Math.min(...ys),w_=Math.max(1,Math.max(...xs)-x0-1),h=Math.max(1,Math.max(...ys)-y0-1);(snap.animals||[]).slice(0,40).forEach((t,i)=>AN[t]&&put(`an${t}_0`,(x0+1+i*2%w_)*16+8,(y0+1+(i*2/w_|0)%h)*16+14))}
+ (snap.fac||[]).forEach(i=>FC[i]&&put("fc"+(+i),672+64*i,256));things.sort((a,b)=>a[0]-b[0]).forEach(t=>t[1]());cv.style.cssText="width:200%;image-rendering:pixelated";const wrap=el("div");wrap.style.cssText="overflow:auto;max-height:46vh;border:3px solid #8a5a36;border-radius:8px;touch-action:pan-x pan-y";wrap.append(cv);return wrap}
+function pick(game){const s=game.state,sel=el("select");sel.id="s-item";Object.keys(s.inv).filter(okKey).forEach(k_=>{const o=el("option",`${iname(k_)} (${s.inv[k_]})`);o.value=k_;sel.append(o)});const n=el("input");n.id="s-qty";n.type="number";n.min=1;n.max=99;n.value=1;n.setAttribute("aria-label","Количество");return{sel,n,empty:!sel.options.length}}
+function render(game){if(game.mode!=="social")return;const W=y("win"),keep=["s-item","s-qty","s-price"].map(id=>[id,y(id)&&y(id).value]);
+ W.replaceChildren(btn("close","Закрыть"),el("h3","Друзья и рынок"));const tabs=el("div",undefined,"tabs");[["farms","Гости"],["gifts","Подарки"],["market","Рынок"]].forEach(([id,l])=>{const b_=btn("s-tab:"+id,l);id===tab&&(b_.className="on");tabs.append(b_)});W.append(tabs,el("p",note));
+ const s=game.state,item=pick(game);
+ if(tab==="farms"){visit&&W.append(el("h4","Ферма игрока "+visit.nick),picture(game,visit.snap));(data.farms||[]).forEach((f,i)=>W.append(row(f.nick,btn("s-visit:"+i,"В гости"))));data.farms&&!data.farms.length&&W.append(el("p","Других ферм пока нет."))}
+ if(tab==="gifts"){W.append(el("h4","Вам подарили"));(data.gifts||[]).forEach((g,i)=>okKey(g.item)&&W.append(row(`${g.nick}: ${iname(g.item)} ×${+g.qty}`,btn("s-take:"+i,"Забрать"))));
+  W.append(el("h4","Отправить подарок из сумки"));if(item.empty)W.append(el("p","В сумке нет урожая или товаров."));else{W.append(item.sel,item.n);(data.farms||[]).forEach((f,i)=>W.append(row(f.nick,btn("s-give:"+i,"Подарить"))))}}
+ if(tab==="market"){W.append(el("h4","Выставить на продажу"));if(item.empty)W.append(el("p","В сумке нет урожая или товаров."));else{const pr=el("input");pr.id="s-price";pr.type="number";pr.min=1;pr.placeholder="Цена за всё";W.append(item.sel,item.n,pr,btn("s-sell","Выставить"))}
+  (data.mine||[]).forEach((l,i)=>okKey(l.item)&&W.append(row(`Ваш лот: ${iname(l.item)} ×${+l.qty} за ${+l.price}`,l.buyer?btn("s-cash:"+i,"Получить монеты"):btn("s-back:"+i,"Снять"))));
+  W.append(el("h4","Продают другие"));(data.open||[]).forEach((l,i)=>okKey(l.item)&&W.append(row(`${l.nick}: ${iname(l.item)} ×${+l.qty} за ${+l.price}`,btn("s-buy:"+i,"Купить",s.money<l.price))));data.open&&!data.open.length&&W.append(el("p","Пока никто ничего не продаёт."))}
+ keep.forEach(([id,v_])=>v_&&y(id)&&(y(id).value=v_))}
+async function run(game,a,i){const s=game.state,c=await NET.session();if(!c)return;if(!c.linked)return q("Сначала выберите сохранение в окне «Онлайн».");
+ const done=async msg=>{note=msg;game.save();await NET.push()},room=n=>used(s)+n<=CAP||(q("Сумка полна."),false);
+ if(a==="visit"){const f=data.farms[i],r=(await api(`farms?select=snap&user_id=eq.${encodeURIComponent(f.user_id)}`))[0];visit=r&&{nick:f.nick,snap:r.snap||{}}}
+ if(a==="give"||a==="sell"){const key=y("s-item").value,n=Math.min(int(y("s-qty").value,99),s.inv[key]||0),price_=a==="sell"?Math.floor(+y("s-price").value):0;if(!n||!okKey(key))return;if(a==="sell"&&!(price_>=1&&price_<=100000))return q("Укажите цену от 1 до 100000.");
+  // сначала забираем из сумки; если сервер откажет, вернём
+  add(s,key,-n);try{await api(a==="give"?"gifts":"listings",{method:"POST",body:a==="give"?{to_user:data.farms[i].user_id,item:key,qty:n}:{item:key,qty:n,price:price_}});await done(a==="give"?"Подарок отправлен.":"Лот выставлен.")}catch(e){add(s,key,n);throw e}}
+ if(a==="take"){const g=data.gifts[i];if(!room(g.qty))return;const [got]=await api(`gifts?id=eq.${+g.id}`,{method:"DELETE",prefer:"return=representation"});if(got&&okKey(got.item)){add(s,got.item,got.qty);await done("Подарок в сумке.")}}
+ if(a==="buy"){const l=data.open[i];if(s.money<l.price||!room(l.qty))return;const [got]=await api(`listings?id=eq.${+l.id}&buyer=is.null`,{method:"PATCH",prefer:"return=representation",body:{buyer:c.uid}});if(!got)note="Этот лот уже купили.";else{s.money-=got.price;add(s,got.item,got.qty);await done("Покупка в сумке.")}}
+ if(a==="cash"||a==="back"){const l=data.mine[i];if(a==="back"&&!room(l.qty))return;const [got]=await api(`listings?id=eq.${+l.id}&buyer=${a==="cash"?"not.is.null":"is.null"}`,{method:"DELETE",prefer:"return=representation"});
+  if(!got)note="Лот изменился, список обновлён.";else if(a==="cash"){s.money+=got.price;await done(`Получено ${got.price} монет.`)}else{add(s,got.item,got.qty);await done("Товар вернулся в сумку.")}}
+ a==="visit"?render(game):await load(game)}
+const P_=v.prototype,act=P_.act,open=P_.open;
+P_.open=function(mode){open.call(this,mode);if(mode==="social"){note="";render(this);load(this)}if(mode==="online")setTimeout(()=>{const W=y("win");this.mode==="online"&&y("o-who")&&!W.querySelector('[data-a="s-open"]')&&y("o-who").after(btn("s-open","Гости, подарки и рынок"))},60)};
+P_.act=function(a,i,n){if(!a.startsWith("s-"))return act.call(this,a,i,n);const cmd=a.slice(2);
+ if(cmd==="open")return this.open("social");if(cmd==="tab"){tab=i;note="";render(this);return load(this)}
+ if(busy)return;busy=true;run(this,cmd,+i).catch(e=>{note="Не получилось: "+e.message;render(this)}).finally(()=>busy=false)};
+})();
 new Phaser.Game({type:Phaser.AUTO,parent:"game",pixelArt:!0,roundPixels:!0,backgroundColor:"#24362a",scale:{mode:Phaser.Scale.RESIZE,width:"100%",height:"100%"},physics:{default:"arcade"},scene:v});})();
 </script><style>#update{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);z-index:30;width:min(340px,92vw);box-sizing:border-box;padding:12px;text-align:center;background:#fff3cf;border:3px solid #8a5a36;border-radius:10px;box-shadow:0 6px 18px #0008;font:700 14px ui-monospace,Menlo,Consolas,monospace;color:#3b2a20}
 #update[hidden]{display:none}#update button{font:inherit;margin:8px 4px 0;padding:7px 14px;border:2px solid #3b2418;border-radius:6px;background:#f1ddae;color:#3b2a20;cursor:pointer}#update #upnow{background:#9ccc62}#ver{position:absolute;right:10px;bottom:calc(8px + env(safe-area-inset-bottom));font:11px ui-monospace,Menlo,Consolas,monospace;color:#f1ddae;opacity:.75}
@@ -951,6 +1002,7 @@ new Phaser.Game({type:Phaser.AUTO,parent:"game",pixelArt:!0,roundPixels:!0,backg
 #hud #stick,#hud #act{bottom:calc(94px + env(safe-area-inset-bottom))}#hud #msg{bottom:calc(98px + env(safe-area-inset-bottom))}
 #win input[id^=o-]{display:block;width:100%;box-sizing:border-box;margin:6px 0;padding:8px;font:inherit;border:2px solid #8a5a36;border-radius:8px;user-select:text;-webkit-user-select:text}
 #win[data-mode=online]{--head:#2458a8}
+#win select,#win input[type=number]{font:inherit;padding:7px;margin:4px 4px 4px 0;border:2px solid #8a5a36;border-radius:8px;user-select:text}#win input[type=number]{width:120px}#win[data-mode=social]{--head:#2458a8}
 </style>
 <div id="update" role="status" hidden>Доступна новая версия MY FARM!<div id="upnote" style="font-weight:400;margin-top:6px"></div><button id="upnow">Обновить</button><button id="uplater">Позже</button></div>
 <script>/* обновления: сравниваем свою версию с version.json на сайте */
