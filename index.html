@@ -1,4 +1,4 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="myfarm-version" content="2026.12.26.4"><title>MY FARM</title>
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="myfarm-version" content="2026.12.27.1"><title>MY FARM</title>
 <meta name="claude:search" content="MY FARM is a cozy pixel-art farming game for the browser. The player walks around a small farm with a house, barn, well and pond.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <style>:root{--ink:#3b2a20;--paper:#f1ddae;--wood:#8a5a36;--hi:#ffd45c}
@@ -79,9 +79,9 @@ body.fast #game canvas{filter:none}body.fast #hud::before{display:none}
  <button id="bag">Сумка (I)</button>
  <button id="music" style="position:absolute;left:8px;top:calc(146px + env(safe-area-inset-top))"></button>
  <button id="savebtn" style="position:absolute;left:8px;top:calc(184px + env(safe-area-inset-top))">Сохранение</button>
- <button id="gear" aria-label="Настройки"><svg viewBox="0 0 16 16" width="100%" height="100%" shape-rendering="crispEdges" fill="#3b2a20"><path d="M6 1h4v2h2v-1h2v2h-1v2h2v4h-2v2h1v2h-2v-1h-2v2H6v-2H4v1H2v-2h1v-2H1V6h2V4H2V2h2v1h2zM6 6v4h4V6z" fill-rule="evenodd"/></svg></button><div class="panel" id="sets" hidden><label class="far">Камера: <b></b><input type="range" min="0" max="4" step="1" aria-label="Расстояние камеры"></label><button class="sfx"></button><button class="qual"></button><button id="tomenu">Главное меню</button></div>
+ <button id="gear" aria-label="Настройки"><svg viewBox="0 0 16 16" width="100%" height="100%" shape-rendering="crispEdges" fill="#3b2a20"><path d="M6 1h4v2h2v-1h2v2h-1v2h2v4h-2v2h1v2h-2v-1h-2v2H6v-2H4v1H2v-2h1v-2H1V6h2V4H2V2h2v1h2zM6 6v4h4V6z" fill-rule="evenodd"/></svg></button><div class="panel" id="sets" hidden><label class="far">Камера: <b></b><input type="range" min="0" max="4" step="1" aria-label="Расстояние камеры"></label><button class="sfx"></button><button class="qual"></button><button class="online">Онлайн</button><button id="tomenu">Главное меню</button></div>
  <div id="home" hidden><h1>MY FARM</h1>
-  <div id="main"><button id="cont">Продолжить</button><button id="new">Новая игра</button><button id="optb">Настройки</button></div>
+  <div id="main"><button id="cont">Продолжить</button><button id="new">Новая игра</button><button class="online">Онлайн</button><button id="optb">Настройки</button></div>
   <div class="panel" id="opts" hidden><label class="far">Камера: <b></b><input type="range" min="0" max="4" step="1" aria-label="Расстояние камеры"></label><button class="sfx"></button><button class="qual"></button><button id="hmusic"></button><button id="hsave">Сохранение и загрузка</button><button id="back">Назад</button></div>
   <div class="panel" id="ask" hidden>Стереть прошлый прогресс и начать заново?<button id="newyes">Начать заново</button><button id="newno">Отмена</button></div>
   <small>SAFAR GAMES</small><span id="ver"></span></div>
@@ -875,6 +875,66 @@ IC=[
 E9=E;E=s=>{E9(s);[...y("bar").children].forEach((b,i)=>{let n=i===3?s.inv&&s.inv["s"+s.seed]||0:i===6?s.fs||0:null,key=`${i}:${n}:${s.seed}`;if(b.dataset.k===key&&b.firstChild&&b.firstChild.tagName==="KBD")return;
  b.dataset.k=key;b.innerHTML=`<kbd>${i+1}</kbd><img alt="" src="${IC[i]}"><span>${T[i]}</span>${n===null?"":`<em class="${n?"":"none"}">${n}</em>`}`;
  b.title=i===3&&CR[s.seed]?"Семена: "+CR[s.seed][0]+" (Q — сменить)":T[i]})}})();
+/* ===== Онлайн: аккаунт, облачное сохранение, лидеры (Supabase) ===== */
+(()=>{const KEY="myfarm.cloud";let cfg=null,busy=false,notice="",pending=null,top10=null,game;
+const get=()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch{return null}},
+put=v_=>{try{v_?localStorage.setItem(KEY,JSON.stringify(v_)):localStorage.removeItem(KEY)}catch{}},
+unlink=()=>{const c=get();c&&put({...c,linked:false})};
+// ключ должен быть публичным: секретный ключ в игре использовать нельзя
+const config=fetch("cloud.json",{cache:"no-store"}).then(r=>r.json()).then(j=>{if(/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(j.url)&&typeof j.key==="string"&&j.key&&!j.key.startsWith("sb_secret_"))cfg={url:j.url.replace(/\/$/,""),key:j.key}}).catch(()=>{});
+async function call(path,{method="GET",body,token,prefer}={}){const h={apikey:cfg.key,"Content-Type":"application/json"};token&&(h.Authorization="Bearer "+token);prefer&&(h.Prefer=prefer);
+ const r=await fetch(cfg.url+path,{method,headers:h,body:body&&JSON.stringify(body),cache:"no-store",keepalive:false}),t=await r.text();let j=null;try{j=t?JSON.parse(t):null}catch{}
+ if(!r.ok)throw Object.assign(new Error(j&&(j.msg||j.message||j.error_description)||"Ошибка "+r.status),{status:r.status});return j}
+const keep=(a,extra)=>{const c={...get(),...extra,access:a.access_token,refresh:a.refresh_token,expires:Date.now()+a.expires_in*1000,uid:a.user.id,email:a.user.email};put(c);return c};
+async function session(){let c=get();if(!c||!cfg)return null;if(c.expires<Date.now()+60000){try{c=keep(await call("/auth/v1/token?grant_type=refresh_token",{method:"POST",body:{refresh_token:c.refresh}}))}catch(e){if(e.status===400||e.status===401){put(null);notice="Войдите снова."}return null}}return c}
+const snapshot=()=>{const s=game.state;s.x=Math.round(game.player.x);s.y=Math.round(game.player.y);return JSON.parse(JSON.stringify(s))},
+cloudRow=async c=>(await call(`/rest/v1/saves?select=data,updated_at&user_id=eq.${c.uid}`,{token:c.access}))[0];
+// отправка в облако; чужую более новую запись молча не затираем
+async function push(force){if(busy||!game||game.dead)return;const c=await session();if(!c||!(force||c.linked))return;busy=true;
+ try{const data=snapshot();let rows;
+  if(force||!c.stamp)rows=await call("/rest/v1/saves?on_conflict=user_id",{method:"POST",token:c.access,prefer:"resolution=merge-duplicates,return=representation",body:{user_id:c.uid,data}});
+  else rows=await call(`/rest/v1/saves?user_id=eq.${c.uid}&updated_at=eq.${encodeURIComponent(c.stamp)}`,{method:"PATCH",token:c.access,prefer:"return=representation",body:{data}});
+  if(!rows.length){unlink();pending=await cloudRow(c);notice="В облаке есть сохранение с другого устройства. Выберите, какое оставить.";q(notice)}
+  else{put({...get(),linked:true,stamp:rows[0].updated_at});notice="Сохранено в облако в "+new Date().toLocaleTimeString("ru").slice(0,5);
+   c.nick&&await call("/rest/v1/leaders?on_conflict=user_id",{method:"POST",token:c.access,prefer:"resolution=merge-duplicates",body:{user_id:c.uid,nick:c.nick,level:data.level,money:Math.round(data.money),day:data.day}})}
+ }catch(e){notice="Нет связи с сервером: "+e.message}busy=false}
+async function login(register){const email=y("o-mail").value.trim(),password=y("o-pass").value,nick=y("o-nick").value.trim();
+ if(!email||password.length<6)return q("Введите почту и пароль от 6 символов.");
+ if(nick&&(nick.length<2||nick.length>16))return q("Имя фермера: от 2 до 16 символов.");
+ if(register&&!nick)return q("Придумайте имя фермера.");
+ try{const a=await call(register?"/auth/v1/signup":"/auth/v1/token?grant_type=password",{method:"POST",body:{email,password}});
+  if(!a.access_token){notice="Подтвердите почту по письму и затем войдите.";return render()}
+  put(null);const c=keep(a,{linked:false});
+  const mine=(await call(`/rest/v1/leaders?select=nick&user_id=eq.${c.uid}`,{token:c.access}))[0];
+  put({...c,nick:nick||mine&&mine.nick||"Фермер"});
+  pending=await cloudRow(c)||null;pending?notice="В облаке уже есть ферма. Выберите, что оставить.":await push(true)
+ }catch(e){notice=e.status===400&&!register?"Неверная почта или пароль.":e.message}render()}
+async function board(){const c=await session();if(!c)return;try{top10=await call("/rest/v1/leaders?select=nick,level,money,day&order=level.desc,money.desc&limit=10",{token:c.access})}catch(e){notice=e.message}render()}
+function render(){if(!game||game.mode!=="online")return;const W=y("win"),c=get(),typed=["o-mail","o-pass","o-nick"].map(id=>[id,y(id)&&y(id).value]),btn=(a,l)=>`<button data-a="o-${a}">${l}</button>`,
+ info=d=>`уровень ${+d.level||1}, день ${+d.day||1}, ${+d.money||0} монет`;
+ W.innerHTML=`<button data-a="close">Закрыть</button><h3>Онлайн</h3>`+(!cfg?"Онлайн пока не настроен: на сайте нет файла cloud.json с адресом и ключом проекта. Игра работает как обычно.":!c?
+  `<p>Аккаунт переносит ферму между устройствами.</p><input id="o-mail" type="email" placeholder="Почта" autocomplete="username"><input id="o-pass" type="password" placeholder="Пароль (от 6 символов)" autocomplete="current-password"><input id="o-nick" maxlength="16" placeholder="Имя фермера (его видят все)">${btn("in","Войти")} ${btn("up","Создать аккаунт")}`:
+  `<p id="o-who"></p>`+(pending?`<div class="order"><b>В облаке:</b> ${info(pending.data)}<br><b>Здесь:</b> ${info(game.state)}<br>${btn("cloud","Загрузить из облака")} ${btn("local","Оставить здешнюю ферму")}<small style="display:block">Второй вариант заменит сохранение в облаке.</small></div>`:btn("sync","Сохранить в облако"))+` ${btn("top","Таблица лидеров")} ${btn("out","Выйти")}<div id="o-top"></div>`)+`<p id="o-note"></p>`;
+ y("o-note").textContent=notice;typed.forEach(([id,v_])=>v_&&y(id)&&(y(id).value=v_));if(!c||!cfg)return;y("o-who").textContent=`${c.nick} · ${c.email}`;
+ // чужие имена вставляются только как текст
+ top10&&top10.forEach((r,i)=>{const d=document.createElement("div");d.className="row";d.textContent=`${i+1}. ${r.nick} — уровень ${r.level}, ${r.money} монет, день ${r.day}`;y("o-top").append(d)})}
+const P_=v.prototype,create=P_.create,open=P_.open,act=P_.act,reload=P_.loadSave;
+P_.create=function(){create.call(this);game=this;config.then(async()=>{const c=await session();
+ if(c&&c.linked){try{const row=await cloudRow(c);if(row&&row.updated_at!==c.stamp){pending=row;unlink();notice="Ферму меняли на другом устройстве. Выберите, что оставить.";q("Есть новое сохранение в облаке: откройте «Онлайн».")}}catch{}}render()});
+ document.querySelectorAll(".online").forEach(b_=>b_.onclick=()=>{y("sets").hidden=true;this.open("online")});
+ this.time.addEvent({delay:60000,loop:true,callback:()=>push()});document.addEventListener("visibilitychange",()=>{document.hidden&&push()});
+ y("yes").addEventListener("click",unlink,true)};
+P_.open=function(mode){open.call(this,mode);if(mode==="online"){pending||(top10=null);config.then(render)}};
+// загрузка сохранения из файла или кода не должна сама уходить в облако
+P_.loadSave=function(text){unlink();reload.call(this,text)};
+P_.act=function(a,i,n){if(!a.startsWith("o-"))return act.call(this,a,i,n);
+ if(a==="o-in"||a==="o-up")return login(a==="o-up");
+ if(a==="o-sync")return push(true).then(render);
+ if(a==="o-local"){pending=null;return push(true).then(render)}
+ if(a==="o-cloud"){const c=get(),row=pending;if(!valid(row.data)){notice="Сохранение в облаке повреждено.";return render()}put({...c,linked:true,stamp:row.updated_at});this.dead=true;return reload.call(this,JSON.stringify(row.data))}
+ if(a==="o-top")return board();
+ if(a==="o-out"){push().then(()=>{put(null);pending=top10=null;notice="Вы вышли. Ферма осталась на этом устройстве.";render()})}}
+})();
 new Phaser.Game({type:Phaser.AUTO,parent:"game",pixelArt:!0,roundPixels:!0,backgroundColor:"#24362a",scale:{mode:Phaser.Scale.RESIZE,width:"100%",height:"100%"},physics:{default:"arcade"},scene:v});})();
 </script><style>#update{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);z-index:30;width:min(340px,92vw);box-sizing:border-box;padding:12px;text-align:center;background:#fff3cf;border:3px solid #8a5a36;border-radius:10px;box-shadow:0 6px 18px #0008;font:700 14px ui-monospace,Menlo,Consolas,monospace;color:#3b2a20}
 #update[hidden]{display:none}#update button{font:inherit;margin:8px 4px 0;padding:7px 14px;border:2px solid #3b2418;border-radius:6px;background:#f1ddae;color:#3b2a20;cursor:pointer}#update #upnow{background:#9ccc62}#ver{position:absolute;right:10px;bottom:calc(8px + env(safe-area-inset-bottom));font:11px ui-monospace,Menlo,Consolas,monospace;color:#f1ddae;opacity:.75}
@@ -889,6 +949,8 @@ new Phaser.Game({type:Phaser.AUTO,parent:"game",pixelArt:!0,roundPixels:!0,backg
 #bar em{position:absolute;right:-3px;top:-5px;min-width:17px;padding:1px 3px;box-sizing:border-box;border-radius:9px;background:#c8503c;color:#fff;border:2px solid #3b2418;font:700 10px/11px ui-monospace,monospace;font-style:normal;text-shadow:none}#bar em.none{background:#7d7268}
 @media(pointer:coarse){#bar kbd{display:none}}
 #hud #stick,#hud #act{bottom:calc(94px + env(safe-area-inset-bottom))}#hud #msg{bottom:calc(98px + env(safe-area-inset-bottom))}
+#win input[id^=o-]{display:block;width:100%;box-sizing:border-box;margin:6px 0;padding:8px;font:inherit;border:2px solid #8a5a36;border-radius:8px;user-select:text;-webkit-user-select:text}
+#win[data-mode=online]{--head:#2458a8}
 </style>
 <div id="update" role="status" hidden>Доступна новая версия MY FARM!<div id="upnote" style="font-weight:400;margin-top:6px"></div><button id="upnow">Обновить</button><button id="uplater">Позже</button></div>
 <script>/* обновления: сравниваем свою версию с version.json на сайте */
